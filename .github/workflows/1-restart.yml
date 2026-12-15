@@ -1,0 +1,30 @@
+name: spsa-restart
+on:
+  schedule:
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
+concurrency: spsa-restart
+jobs:
+  restart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --quiet kaggle==1.7.4.5
+      - name: restart dead sessions
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          for d in kernels/*/; do
+            k=$(basename "$d")
+            st=$(kaggle kernels status vitalistai/$k 2>&1 | tail -1)
+            echo "$k: $st"
+            if ! echo "$st" | grep -qiE "running|queued"; then
+              echo "restarting $k"
+              (cd "$d" && kaggle kernels push) || true
+            fi
+          done
